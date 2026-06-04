@@ -1,0 +1,53 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Unsigned IPA
+    runs-on: macos-15          # macOS 15 ships Xcode 16 with iOS 18 SDK
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.2.app/Contents/Developer
+          xcodebuild -version
+
+      - name: Clean and Archive
+        run: |
+          xcodebuild archive \
+            -project VRStreamer.xcodeproj \
+            -scheme VRStreamer \
+            -sdk iphoneos \
+            -configuration Release \
+            -archivePath "$RUNNER_TEMP/VRStreamer.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0
+
+      - name: Package IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -r "$RUNNER_TEMP/VRStreamer.xcarchive/Products/Applications/VRStreamer.app" \
+                "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -r VRStreamer.ipa Payload
+          mv VRStreamer.ipa "$GITHUB_WORKSPACE/VRStreamer.ipa"
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VRStreamer-IPA
+          path: VRStreamer.ipa
+          if-no-files-found: error
+          retention-days: 30
